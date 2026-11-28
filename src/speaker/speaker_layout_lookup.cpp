@@ -47,7 +47,7 @@ constexpr FrozenLayout kLayouts[kLayoutCount] = {
     {"7.1.4", "714", 16, 2591, 4, 4, false, kChannels714},
     {"9.1.4", "914", 19, 2719, 4, 4, false, kChannels914},
     {"9.1.6", "916", 20, 3743, 4, 6, false, kChannels916},
-    {"6.0", "60", 0xFF, 25, 4, 0, false, kChannels60},
+    {"6.0", "60", 0xFF, 25, 4, 0, true, kChannels60},
 };
 
 void fill(const FrozenLayout& source, LayoutInfo* out) {
