@@ -82,29 +82,33 @@ ridge 为 `1e-3`，SH ridge 为 `1e-5`。同方向 measurement 先合并，再�
 公式计算。
 
 hybrid 分析核定义于 [3GPP TS 26.405 / ETSI TS 126 405](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf)
-第 5.2.2 节（Table 1 的 $Q=8$/
-$Q=4$ 系数，delay 6）：
+第 5.2.2 节（Table 1 的 $Q = 8$ / $Q = 4$ 系数，delay 6）：
 
-$$G_q^p[n] = g^p[n]\cdot\exp\Bigl(j\,\frac{2\pi}{Q^p}\bigl(q+\tfrac12\bigr)(n-6)\Bigr),\qquad n=0,\dots,12$$
+$$
+G_q^p[n] = g^p[n] \cdot \exp\Bigl(j\,\frac{2\pi}{Q^p}\bigl(q + \tfrac{1}{2}\bigr)(n - 6)\Bigr), \qquad n = 0, \dots, 12
+$$
 
 QMF analysis 表即 MPEG-4 AAC/SBR（ISO/IEC 14496-3/AMD1:2003 第 4.B.18.2 节）
-的 64 complex QMF bank；打包的 $64\times10$ 表是公开 640-tap prototype
-$c_0,\dots,c_{639}$ 的多相重排：
+的 64 complex QMF bank；打包的 $64 \times 10$ 表是公开 640-tap prototype
+$c_0, \dots, c_{639}$ 的多相重排：
 
-$$A_{r,t} = \frac{(-1)^t}{128}\,c_{63-r+64t},\qquad r=0,\dots,63,\ t=0,\dots,9$$
+$$
+A_{r,t} = \frac{(-1)^t}{128}\,c_{63 - r + 64t}, \qquad r = 0, \dots, 63, \quad t = 0, \dots, 9
+$$
 
 QMF synthesis 表为上述 analysis 多相矩阵 $\mathbf{A}$ 的因果左逆，即求解
-$\mathbf{A}\,\mathbf{W}=\mathbf{P}$（
-$\mathbf{P}$ 为 577-sample 延迟置换；
-全链 $961 = 577 + 6\times64$），以 rank-4 分解形式存储：
+$\mathbf{A}\mathbf{W} = \mathbf{P}$（$\mathbf{P}$ 为 577-sample 延迟置换；
+全链 $961 = 577 + 6 \times 64$），以 rank-4 分解形式存储：
 
-$$W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\,\mathbf{b}_{b,r}^{\top}$$
+$$
+W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\,\mathbf{b}_{b,r}^{\top}
+$$
 
-hybrid synthesis 表为 77→64 重组：高频带恒等 $Y_{3+b}=X_{16+b}$；低频带（
-$C_p$ 为
-$8+4+4$ 子带划分）：
+hybrid synthesis 表为 77→64 重组：高频带恒等 $Y_{3+b} = X_{16+b}$；低频带（$C_p$ 为 $8 + 4 + 4$ 子带划分）：
 
-$$Y_p = \sum_{q\in C_p}\Bigl(\mathrm{Re}X_q + j\,s_q\,\mathrm{Im}X_q\Bigr),\qquad s_q\in\{\pm1\}$$
+$$
+Y_p = \sum_{q \in C_p}\Bigl(\mathrm{Re}\,X_q + j\,s_q\,\mathrm{Im}\,X_q\Bigr), \qquad s_q \in \lbrace \pm 1 \rbrace
+$$
 
 固定表在编译期确定，运行时不加载外部 archive，也不参与缓存键。标准可公开
 获取不等于获准实施相关专利；来源与权利边界见

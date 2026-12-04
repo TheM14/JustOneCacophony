@@ -58,7 +58,7 @@ $$
 
 ### 2.1 Dense 差分还原
 
-令 `quant_idx` 为 $q_i\in\{0,1\}$，量化级数为
+令 `quant_idx` 为 $q_i \in \lbrace 0, 1 \rbrace$，量化级数为
 
 $$
 N_q=
@@ -169,18 +169,18 @@ $$
 
 $$
 \begin{aligned}
-\mathcal B_0 &= \{0\}, &
-\mathcal B_1 &= \{1\}, &
-\mathcal B_2 &= \{2\}, &
-\mathcal B_3 &= \{3\},\\
-\mathcal B_4 &= \{4,5\}, &
-\mathcal B_5 &= \{6,7\}, &
-\mathcal B_6 &= \{8,9,10\}, &
-\mathcal B_7 &= \{11,12,13\},\\
-\mathcal B_8 &= \{14,15,16,17\}, &
-\mathcal B_9 &= \{18,\ldots,22\},\\
-\mathcal B_{10} &= \{23,\ldots,34\}, &
-\mathcal B_{11} &= \{35,\ldots,63\}.
+\mathcal B_0 &= \lbrace 0 \rbrace, &
+\mathcal B_1 &= \lbrace 1 \rbrace, &
+\mathcal B_2 &= \lbrace 2 \rbrace, &
+\mathcal B_3 &= \lbrace 3 \rbrace,\\
+\mathcal B_4 &= \lbrace 4,5 \rbrace, &
+\mathcal B_5 &= \lbrace 6,7 \rbrace, &
+\mathcal B_6 &= \lbrace 8,9,10 \rbrace, &
+\mathcal B_7 &= \lbrace 11,12,13 \rbrace,\\
+\mathcal B_8 &= \lbrace 14,15,16,17 \rbrace, &
+\mathcal B_9 &= \lbrace 18,\ldots,22 \rbrace,\\
+\mathcal B_{10} &= \lbrace 23,\ldots,34 \rbrace, &
+\mathcal B_{11} &= \lbrace 35,\ldots,63 \rbrace.
 \end{aligned}
 $$
 
@@ -217,26 +217,26 @@ $$
 ### 3.3 多数据点
 
 `offset_ts` 给出各数据点开始生效的时隙序号，取原始 5 bit 值（合法范围 $0\ldots23$）；
-同一对象的数据点必须严格递增。默认模式（`slope_idx=0`）下，两个数据点 $D_0,D_1$ 的插值为
+同一对象的数据点必须严格递增。默认模式（`slope_idx=0`）下，两个数据点 $D_0$、$D_1$ 的插值为
 
 $$
 M_{o,c,b,t}=
 \begin{cases}
-(1-\alpha_t)P_{o,c,b}+\alpha_tD_{0}, & t=0\ldots10,\ \alpha_t=\dfrac{t+1}{12},\\[1mm]
-D_{0}, & t=11,\\[1mm]
-(1-\beta_t)D_{0}+\beta_tD_{1}, & t=12\ldots23,\ \beta_t=\dfrac{t-11}{12}.
+(1-\alpha_t)P_{o,c,b}+\alpha_t D_0, & t = 0\ldots 10, \quad \alpha_t = \dfrac{t+1}{12},\\[1mm]
+D_0, & t = 11,\\[1mm]
+(1-\beta_t)D_0+\beta_t D_1, & t = 12\ldots 23, \quad \beta_t = \dfrac{t-11}{12}.
 \end{cases}
 $$
 
 没有 previous 状态时同样使用上面的公式，只是把 $P_{o,c,b}$ 取为 $D_0$。
 
-阶跃模式（`slope_idx=1`）在指定时槽直接切换目标：$t<o_0$ 保持上一帧末值 $P_{o,c,b}$
-（没有 previous 时取 $D_0$），$o_0\le t<o_1$ 取 $D_0$，$t\ge o_1$ 取 $D_1$；
-单数据点时 $t<o_0$ 保持 $P$、$t\ge o_0$ 取 $D_0$。
+阶跃模式（`slope_idx=1`）在指定时槽直接切换目标：$t < o_0$ 保持上一帧末值 $P_{o,c,b}$
+（没有 previous 时取 $D_0$），$o_0 \le t < o_1$ 取 $D_0$，$t \ge o_1$ 取 $D_1$；
+单数据点时 $t < o_0$ 保持 $P$、$t \ge o_0$ 取 $D_0$。
 
 ## 4. 核心 PCM 的 analysis QMF
 
-矩阵输入使用 $N$ 个核心声道（$N\in\{5,7\}$，由 $joc\_dmx\_config\_idx$ 查表得到，
+矩阵输入使用 $N$ 个核心声道（$N \in \lbrace 5, 7 \rbrace$，由 `joc_dmx_config_idx` 查表得到，
 $k=0\ldots4$ 对应 $N=5,7,7,5,7$）；LFE 走独立路径。核心 PCM 先按逐样本斜坡 $G[n]$（见 §2.4）乘以 $G_{\mathrm{clip}}$：
 
 $$
@@ -261,17 +261,17 @@ L、R、C 在进入对象矩阵前延迟 10 个 QMF 时槽：
 
 $$
 \widehat X_{c,b,t}=X_{c,b,t-10},
-\qquad c\in\{L,R,C\}.
+\qquad c \in \lbrace L, R, C \rbrace.
 $$
 
-Ls、Rs 的 10 时槽延迟在环绕通路内完成，延迟线照常推进；$b>0$ 的 $-j$ 旋转与 band-0 的
-21-tap 复 FIR 由**同一个开关** $\sigma(k)=1\iff k\in\{3,4\}$ 门控：
+Ls、Rs 的 10 时槽延迟在环绕通路内完成，延迟线照常推进；$b > 0$ 的 $-j$ 旋转与 band-0 的
+21-tap 复 FIR 由**同一个开关** $\sigma(k) = 1 \iff k \in \lbrace 3, 4 \rbrace$ 门控：
 
 $$
 \widehat X_{c,b,t}=
 \begin{cases}
--j\,X_{c,b,t-10}, & \sigma(k)=1,\ c\in\{Ls,Rs\},\ b>0,\\[1mm]
-\sum_{m=0}^{20}h_mX_{c,0,t-m}, & \sigma(k)=1,\ c\in\{Ls,Rs\},\ b=0,\\[1mm]
+-j\,X_{c,b,t-10}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b > 0,\\[1mm]
+\sum_{m=0}^{20} h_m X_{c,0,t-m}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b = 0,\\[1mm]
 X_{c,b,t-10}, & \text{其他情况}.
 \end{cases}
 $$
@@ -422,7 +422,7 @@ $$
 
 ### 10.1 一维插值
 
-相邻扬声器坐标为 $a_0<a_1$，对象位置为 $a$。归一化位置为
+相邻扬声器坐标为 $a_0 < a_1$，对象位置为 $a$。归一化位置为
 
 $$
 \tau=\frac{a-a_0}{a_1-a_0}.
@@ -446,7 +446,7 @@ $$
 
 ### 10.2 二维 region
 
-每一行先沿 $u$ 得到横向增益向量 $\mathbf h_r(u)$。若对象位于相邻两行 $r_0,r_1$ 之间：
+每一行先沿 $u$ 得到横向增益向量 $\mathbf h_r(u)$。若对象位于相邻两行 $r_0$、$r_1$ 之间：
 
 $$
 \eta=\frac{v-v_{r_0}}{v_{r_1}-v_{r_0}},
@@ -491,7 +491,7 @@ $$
 当地面层与高度层扬声器集合不重叠、且各层内部使用等功率插值时：
 
 $$
-\left\|\mathbf G_{\mathrm{point}}\right\|_2=1.
+\left\lVert\mathbf G_{\mathrm{point}}\right\rVert_2 = 1.
 $$
 
 ## 11. 布局位置补偿
@@ -555,7 +555,7 @@ $$
 \kappa_f(N)=
 \begin{cases}
 0, & N=0,\\
-1, & N\in\{2,3\},\\
+1, & N \in \lbrace 2, 3 \rbrace,\\
 2, & \text{其他},
 \end{cases}
 \qquad
@@ -605,7 +605,7 @@ a_s=\mathrm{clamp}(2y_t,0,1)(1-z),\qquad a_h=z,
 $$
 
 $$
-a_c=1-\mathrm{clamp}\bigl(10\max(|z|-0.05,\ y_t-0.05,\ |u-0.5|-0.05),0,1\bigr).
+a_c = 1 - \mathrm{clamp}\bigl(10\max(\lvert z \rvert - 0.05, \, y_t - 0.05, \, \lvert u - 0.5 \rvert - 0.05), 0, 1\bigr).
 $$
 
 explicit 状态下，surround/height 参数上限为 0 dB，centre 保留有符号电平：
@@ -623,16 +623,16 @@ disabled 或逐对象 trim bypass 取 $g_t=1$。LFE 仍直接通过。
 每个配置还携带两个前后平衡量：$b_{\mathrm{lis}}$ 作用于听音平面，
 $b_{\mathrm{tb}}$ 作用于顶部。二者按 $1/16$ 网格量化，只在显式配置下非零。
 
-记 $n=\mathrm{round}(16\,|b|)$、$s=n/18$，单层映射为
+记 $n = \mathrm{round}(16\lvert b \rvert)$、$s = n/18$，单层映射为
 
 $$
 B_b(y)=
 \begin{cases}
-y, & y\le 0.05\ \text{或}\ y\ge 0.95,\\[2pt]
-(1+s)y-0.05s, & 0.05<y<0.5,\ b>0,\\[2pt]
-(1-s)(y-0.5)+0.5+0.45s, & 0.5\le y<0.95,\ b>0,\\[2pt]
-(1-s)y+0.05s, & 0.05<y<0.5,\ b<0,\\[2pt]
-(1+s)(y-0.5)+0.5-0.45s, & 0.5\le y<0.95,\ b<0.
+y, & y \le 0.05 \text{ 或 } y \ge 0.95,\\[2pt]
+(1+s)y - 0.05s, & 0.05 < y < 0.5, \quad b > 0,\\[2pt]
+(1-s)(y-0.5) + 0.5 + 0.45s, & 0.5 \le y < 0.95, \quad b > 0,\\[2pt]
+(1-s)y + 0.05s, & 0.05 < y < 0.5, \quad b < 0,\\[2pt]
+(1+s)(y-0.5) + 0.5 - 0.45s, & 0.5 \le y < 0.95, \quad b < 0.
 \end{cases}
 $$
 
@@ -657,7 +657,7 @@ $$
 y_f=B_z(W(y)),\qquad y_h=B_z(y),\qquad y_t=B_z(y).
 $$
 
-地面和高度声像分别使用 $y_f,y_h$，trim 函数使用 $y_t$。最后组合
+地面和高度声像分别使用 $y_f$、$y_h$，trim 函数使用 $y_t$。最后组合
 
 $$
 g_{o,c}=G_{\mathrm{object}}\,g_t(u,y_t,z)\,P_c(u,y_f,y_h,z).
@@ -681,11 +681,11 @@ balance。trim 标量乘到该对象的整条声像增益向量后，再累加�
 $-2.25$ dB，即使其中间布局是 7.1.2，也继续使用这些参数。中间布局已有独立
 side/rear 两对，地面 Y 不再乘 2；Balance 和逐对象 Trim 在中间渲染时求值。
 
-设中间布局输出为 $L_s,R_s,L_{rs},R_{rs}$，最终目标的环绕输出为 $L'_s,R'_s$：
+设中间布局输出为 $L_s$、$R_s$、$L_{rs}$、$R_{rs}$，最终目标的环绕输出为 $L_s'$、$R_s'$：
 
 $$
-L'_s=L_s+aL_{rs}+bR_{rs},\qquad
-R'_s=R_s+bL_{rs}+aR_{rs}.
+L_s' = L_s + a L_{rs} + b R_{rs}, \qquad
+R_s' = R_s + b L_{rs} + a R_{rs}.
 $$
 
 | 模式 | $a$ | $b$ |

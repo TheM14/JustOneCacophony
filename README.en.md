@@ -254,8 +254,8 @@ the current default to stay byte-identical.
 
 ### `joc_dmx_config_idx` 0..4
 
-All five configurations are covered: $N=5,7,7,5,7$ with the phase switch
-$\sigma(k)=(k\in\{3,4\})$ gating the Ls/Rs $-j$ rotation and the band-0 21-tap FIR together.
+All five configurations are covered: $N = 5, 7, 7, 5, 7$ with the phase switch
+$\sigma(k) = (k \in \lbrace 3, 4 \rbrace)$ gating the Ls/Rs $-j$ rotation and the band-0 21-tap FIR together.
 A 7-channel configuration needs an **8-channel** bed, mapped by channel code:
 
 | $k$ | extra pair | decoder 8-channel order | JOC input (bed index) |
@@ -267,7 +267,7 @@ ffmpeg gets `-ac 6` only for the $N=5$ configurations; $N=7$ keeps the decoder's
 (`-ac 6` downmixes 5.1.2/7.1 into 5.1 and `-ac 8` remaps 5.1.2 into 7.1; both lose information).
 
 **Cross-layer consistency** (section 11.2): the substreams' full-band channel count must equal $N$,
-a non-zero $joc\_ext\_config\_idx$ is an unmapped variant, and a declared object count above 15 is
+a non-zero `joc_ext_config_idx` is an unmapped variant, and a declared object count above 15 is
 clamped to 15 and recorded as a diagnostic - those change the DSP input, so a mismatch is refused.
 The extra pair's **identity** never reaches the DSP (section 10.1): when the dependent-substream
 `chanmap` disagrees with $k$, the mismatch is recorded as a diagnostic and the frame still
@@ -278,8 +278,8 @@ mismatch. When one audio frame holds several EMDF containers carrying ID11/ID14,
 are scored by the association rule of section 8.2 and its Table 56: a container whose OAMD and JOC
 payloads share a group id and whose ID14 parses completely wins, then one whose ID14 merely parses;
 only a unique best score is used and the others are recorded as a diagnostic
-(`emdf/extra_container_ignored`). The extra pair's 10-slot ADM skeleton placement ($k=1\to6/7$,
-$k\in\{2,4\}\to8/9$) is recorded, but bed channels are not output channels under the current
+(`emdf/extra_container_ignored`). The extra pair's 10-slot ADM skeleton placement ($k = 1 \to 6/7$,
+$k \in \lbrace 2, 4 \rbrace \to 8/9$) is recorded, but bed channels are not output channels under the current
 contract.
 
 ### Frame status and the JOC decode state machine

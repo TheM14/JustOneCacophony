@@ -58,7 +58,7 @@ For every object and data point, the quantized matrix `joc_mix_mtx_q` is defined
 
 ### 2.1 Dense differential reconstruction
 
-Let `quant_idx` be $q_i\in\{0,1\}$. The number of quantization levels is
+Let `quant_idx` be $q_i \in \lbrace 0, 1 \rbrace$. The number of quantization levels is
 
 $$
 N_q=
@@ -171,18 +171,18 @@ The common 12-band mapping is
 
 $$
 \begin{aligned}
-\mathcal B_0 &= \{0\}, &
-\mathcal B_1 &= \{1\}, &
-\mathcal B_2 &= \{2\}, &
-\mathcal B_3 &= \{3\},\\
-\mathcal B_4 &= \{4,5\}, &
-\mathcal B_5 &= \{6,7\}, &
-\mathcal B_6 &= \{8,9,10\}, &
-\mathcal B_7 &= \{11,12,13\},\\
-\mathcal B_8 &= \{14,15,16,17\}, &
-\mathcal B_9 &= \{18,\ldots,22\},\\
-\mathcal B_{10} &= \{23,\ldots,34\}, &
-\mathcal B_{11} &= \{35,\ldots,63\}.
+\mathcal B_0 &= \lbrace 0 \rbrace, &
+\mathcal B_1 &= \lbrace 1 \rbrace, &
+\mathcal B_2 &= \lbrace 2 \rbrace, &
+\mathcal B_3 &= \lbrace 3 \rbrace,\\
+\mathcal B_4 &= \lbrace 4,5 \rbrace, &
+\mathcal B_5 &= \lbrace 6,7 \rbrace, &
+\mathcal B_6 &= \lbrace 8,9,10 \rbrace, &
+\mathcal B_7 &= \lbrace 11,12,13 \rbrace,\\
+\mathcal B_8 &= \lbrace 14,15,16,17 \rbrace, &
+\mathcal B_9 &= \lbrace 18,\ldots,22 \rbrace,\\
+\mathcal B_{10} &= \lbrace 23,\ldots,34 \rbrace, &
+\mathcal B_{11} &= \lbrace 35,\ldots,63 \rbrace.
 \end{aligned}
 $$
 
@@ -227,22 +227,22 @@ becomes present again.
 $$
 M_{o,c,b,t}=
 \begin{cases}
-(1-\alpha_t)P_{o,c,b}+\alpha_tD_{0}, & t=0\ldots10,\ \alpha_t=\dfrac{t+1}{12},\\[1mm]
-D_{0}, & t=11,\\[1mm]
-(1-\beta_t)D_{0}+\beta_tD_{1}, & t=12\ldots23,\ \beta_t=\dfrac{t-11}{12}.
+(1-\alpha_t)P_{o,c,b}+\alpha_t D_0, & t = 0\ldots 10, \quad \alpha_t = \dfrac{t+1}{12},\\[1mm]
+D_0, & t = 11,\\[1mm]
+(1-\beta_t)D_0+\beta_t D_1, & t = 12\ldots 23, \quad \beta_t = \dfrac{t-11}{12}.
 \end{cases}
 $$
 
 When no previous state exists, the same formulas apply with $P_{o,c,b}$ set to $D_0$.
 
-Step mode (`slope_idx=1`) switches targets directly at the designated slots: for $t<o_0$ it keeps the
-previous frame-end value $P_{o,c,b}$ (or $D_0$ when no previous state exists), for $o_0\le t<o_1$ it
-uses $D_0$, and for $t\ge o_1$ it uses $D_1$; with a single data point it keeps $P$ for $t<o_0$ and uses
+Step mode (`slope_idx=1`) switches targets directly at the designated slots: for $t < o_0$ it keeps the
+previous frame-end value $P_{o,c,b}$ (or $D_0$ when no previous state exists), for $o_0 \le t < o_1$ it
+uses $D_0$, and for $t \ge o_1$ it uses $D_1$; with a single data point it keeps $P$ for $t < o_0$ and uses
 $D_0$ from $o_0$ on.
 
 ## 4. Analysis QMF for core PCM
 
-The matrix input uses $N$ core channels ($N\in\{5,7\}$, read from $joc\_dmx\_config\_idx$: $k=0\ldots4$ maps to $N=5,7,7,5,7$); LFE follows a separate path. Core PCM is first multiplied by the sample-wise $G_{\mathrm{clip}}$ ramp $G[n]$ (section 2.4):
+The matrix input uses $N$ core channels ($N \in \lbrace 5, 7 \rbrace$, read from `joc_dmx_config_idx`: $k=0\ldots4$ maps to $N=5,7,7,5,7$); LFE follows a separate path. Core PCM is first multiplied by the sample-wise $G_{\mathrm{clip}}$ ramp $G[n]$ (section 2.4):
 
 $$
 \widetilde x_c[n]=x_c[n]\cdot G[n].
@@ -266,18 +266,18 @@ L, R, and C are delayed by ten QMF slots before entering the object matrix:
 
 $$
 \widehat X_{c,b,t}=X_{c,b,t-10},
-\qquad c\in\{L,R,C\}.
+\qquad c \in \lbrace L, R, C \rbrace.
 $$
 
 Ls and Rs take the same delay inside the surround path, whose delay line advances
-regardless; the $-j$ rotation for $b>0$ and the band-0 21-tap complex FIR are gated by
-the **same switch** $\sigma(k)=1\iff k\in\{3,4\}$:
+regardless; the $-j$ rotation for $b > 0$ and the band-0 21-tap complex FIR are gated by
+the **same switch** $\sigma(k) = 1 \iff k \in \lbrace 3, 4 \rbrace$:
 
 $$
 \widehat X_{c,b,t}=
 \begin{cases}
--j\,X_{c,b,t-10}, & \sigma(k)=1,\ c\in\{Ls,Rs\},\ b>0,\\[1mm]
-\sum_{m=0}^{20}h_mX_{c,0,t-m}, & \sigma(k)=1,\ c\in\{Ls,Rs\},\ b=0,\\[1mm]
+-j\,X_{c,b,t-10}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b > 0,\\[1mm]
+\sum_{m=0}^{20} h_m X_{c,0,t-m}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b = 0,\\[1mm]
 X_{c,b,t-10}, & \text{otherwise}.
 \end{cases}
 $$
@@ -430,7 +430,7 @@ $$
 
 ### 10.1 One-dimensional interpolation
 
-Let adjacent speaker coordinates be $a_0<a_1$ and object position be $a$. The normalized position is
+Let adjacent speaker coordinates be $a_0 < a_1$ and object position be $a$. The normalized position is
 
 $$
 \tau=\frac{a-a_0}{a_1-a_0}.
@@ -454,7 +454,7 @@ Object positions outside the interval are clamped to the nearest endpoint.
 
 ### 10.2 Two-dimensional regions
 
-Each row first produces a horizontal gain vector $\mathbf h_r(u)$. If the object lies between adjacent rows $r_0,r_1$:
+Each row first produces a horizontal gain vector $\mathbf h_r(u)$. If the object lies between adjacent rows $r_0$ and $r_1$:
 
 $$
 \eta=\frac{v-v_{r_0}}{v_{r_1}-v_{r_0}},
@@ -499,7 +499,7 @@ $$
 When the floor and height speaker sets do not overlap and each layer uses equal-power interpolation:
 
 $$
-\left\|\mathbf G_{\mathrm{point}}\right\|_2=1.
+\left\lVert\mathbf G_{\mathrm{point}}\right\rVert_2 = 1.
 $$
 
 ## 11. Layout-dependent position compensation
@@ -564,7 +564,7 @@ $$
 \kappa_f(N)=
 \begin{cases}
 0, & N=0,\\
-1, & N\in\{2,3\},\\
+1, & N \in \lbrace 2, 3 \rbrace,\\
 2, & \text{otherwise},
 \end{cases}
 \qquad
@@ -640,16 +640,16 @@ $b_{\mathrm{lis}}$ for the listener plane and $b_{\mathrm{tb}}$ for the overhead
 layer. Both are quantised to a $1/16$ grid and are non-zero only in an explicit
 configuration.
 
-Writing $n=\mathrm{round}(16\,|b|)$ and $s=n/18$, the single-layer map is
+Writing $n = \mathrm{round}(16\lvert b \rvert)$ and $s = n/18$, the single-layer map is
 
 $$
 B_b(y)=
 \begin{cases}
-y, & y\le 0.05\ \text{or}\ y\ge 0.95,\\[2pt]
-(1+s)y-0.05s, & 0.05<y<0.5,\ b>0,\\[2pt]
-(1-s)(y-0.5)+0.5+0.45s, & 0.5\le y<0.95,\ b>0,\\[2pt]
-(1-s)y+0.05s, & 0.05<y<0.5,\ b<0,\\[2pt]
-(1+s)(y-0.5)+0.5-0.45s, & 0.5\le y<0.95,\ b<0.
+y, & y \le 0.05 \text{ or } y \ge 0.95,\\[2pt]
+(1+s)y - 0.05s, & 0.05 < y < 0.5, \quad b > 0,\\[2pt]
+(1-s)(y-0.5) + 0.5 + 0.45s, & 0.5 \le y < 0.95, \quad b > 0,\\[2pt]
+(1-s)y + 0.05s, & 0.05 < y < 0.5, \quad b < 0,\\[2pt]
+(1+s)(y-0.5) + 0.5 - 0.45s, & 0.5 \le y < 0.95, \quad b < 0.
 \end{cases}
 $$
 
@@ -676,7 +676,7 @@ $$
 y_f=B_z(W(y)),\qquad y_h=B_z(y),\qquad y_t=B_z(y).
 $$
 
-Floor and height panning use $y_f,y_h$; trim evaluation uses $y_t$. The final gain is
+Floor and height panning use $y_f$ and $y_h$; trim evaluation uses $y_t$. The final gain is
 
 $$
 g_{o,c}=G_{\mathrm{object}}\,g_t(u,y_t,z)\,P_c(u,y_f,y_h,z).
@@ -707,12 +707,12 @@ intermediate layout is 7.1.2. With separate side and rear pairs in the
 intermediate layout, floor Y is not doubled. Balance and per-object trim
 are evaluated during intermediate rendering.
 
-For intermediate outputs $L_s,R_s,L_{rs},R_{rs}$ and target surrounds
-$L'_s,R'_s$:
+For intermediate outputs $L_s$, $R_s$, $L_{rs}$, $R_{rs}$ and target surrounds
+$L_s'$, $R_s'$:
 
 $$
-L'_s=L_s+aL_{rs}+bR_{rs},\qquad
-R'_s=R_s+bL_{rs}+aR_{rs}.
+L_s' = L_s + a L_{rs} + b R_{rs}, \qquad
+R_s' = R_s + b L_{rs} + a R_{rs}.
 $$
 
 | Mode | $a$ | $b$ |
