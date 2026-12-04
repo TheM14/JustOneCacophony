@@ -61,28 +61,36 @@ from the following formulas.
 The 64-QMF → 77-hybrid structure, the 13-tap low-band prototypes, and their
 half-bin complex modulation are defined in
 [3GPP TS 26.405 / ETSI TS 126 405](https://www.etsi.org/deliver/etsi_ts/126400_126499/126405/06.00.00_60/ts_126405v060000p.pdf),
-Section 5.2.2 (Table 1 $Q=8$/$Q=4$ coefficients, delay 6):
+Section 5.2.2 (Table 1 $Q = 8$ / $Q = 4$ coefficients, delay 6):
 
-$$G_q^p[n] = g^p[n]\cdot\exp\!\Bigl(j\,\frac{2\pi}{Q^p}\bigl(q+\tfrac12\bigr)(n-6)\Bigr),\qquad n=0,\dots,12$$
+$$
+G_q^p[n] = g^p[n] \cdot \exp\Bigl(j\,\frac{2\pi}{Q^p}\bigl(q + \tfrac{1}{2}\bigr)(n - 6)\Bigr), \qquad n = 0, \dots, 12
+$$
 
 The 64-band QMF analysis is the MPEG-4 AAC/SBR 64 complex QMF analysis bank of
-ISO/IEC 14496-3/AMD1:2003, subclause 4.B.18.2; the packaged $64\times10$ table
-is the polyphase reordering of the public 640-tap prototype $c_0,\dots,c_{639}$:
+ISO/IEC 14496-3/AMD1:2003, subclause 4.B.18.2; the packaged $64 \times 10$ table
+is the polyphase reordering of the public 640-tap prototype $c_0, \dots, c_{639}$:
 
-$$A_{r,t} = \frac{(-1)^t}{128}\,c_{63-r+64t},\qquad r=0,\dots,63,\ t=0,\dots,9$$
+$$
+A_{r,t} = \frac{(-1)^t}{128}\,c_{63 - r + 64t}, \qquad r = 0, \dots, 63, \quad t = 0, \dots, 9
+$$
 
 The QMF synthesis table is the causal left inverse of the analysis polyphase
-matrix $\mathbf{A}$, i.e. the solution of $\mathbf{A}\,\mathbf{W}=\mathbf{P}$
+matrix $\mathbf{A}$, i.e. the solution of $\mathbf{A}\mathbf{W} = \mathbf{P}$
 ($\mathbf{P}$ is the 577-sample delay permutation; total latency
-$961 = 577 + 6\times64$), stored as a rank-4 factorization:
+$961 = 577 + 6 \times 64$), stored as a rank-4 factorization:
 
-$$W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\,\mathbf{b}_{b,r}^{\top}$$
+$$
+W_{b,l} = \sum_{r=1}^{4} t_{b,l,r}\,\mathbf{b}_{b,r}^{\top}
+$$
 
 The hybrid synthesis table is the 77→64 recombination: identity for the high
-bands, $Y_{3+b}=X_{16+b}$, and for the low bands ($C_p$ is the $8+4+4$ child
+bands, $Y_{3+b} = X_{16+b}$, and for the low bands ($C_p$ is the $8 + 4 + 4$ child
 partition):
 
-$$Y_p = \sum_{q\in C_p}\Bigl(\operatorname{Re}X_q + j\,s_q\,\operatorname{Im}X_q\Bigr),\qquad s_q\in\{\pm1\}$$
+$$
+Y_p = \sum_{q \in C_p}\Bigl(\mathrm{Re}\,X_q + j\,s_q\,\mathrm{Im}\,X_q\Bigr), \qquad s_q \in \lbrace \pm 1 \rbrace
+$$
 
 The same values also appear in other public implementations of these standards
 (for example FFmpeg's `aacps_tablegen.h` and `aacsbrdata.h`).
