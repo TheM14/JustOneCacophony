@@ -1478,7 +1478,7 @@ bool clipgain_process(ejoc_renderer_handle handle, const ClipGainInputs& in, dou
     out->assign(static_cast<std::size_t>(EJOC_OUTPUT_CHANNELS) * EJOC_FRAME_SAMPLES, 0.0f);
     return ejoc_renderer_process(handle, in.bed.data(), in.lfe.data(), EJOC_CORE_CHANNELS, 0u, 1u,
                                  in.n_bands.data(), in.n_dpoints.data(), in.slope.data(),
-                                 in.offsets.data(), in.dq.data(), clipgain, 0.0625f, 1.0f,
+                                 in.offsets.data(), in.dq.data(), clipgain, 1.0f, 1.0f,
                                  out->data()) == 0;
 }
 
@@ -2137,7 +2137,7 @@ void test_joc_lfe_clipgain_ramp() {
               static_cast<float>(clipped));
     }
     // A held frame (invalid status while normal) reuses the held clipgain: the
-    // analysis scalar was 1/16*2, so the LFE gain stays 2 with no new ramp.
+    // analysis scalar was 2, so the LFE gain stays 2 with no new ramp.
     frame.lfe.assign(EJOC_FRAME_SAMPLES, 0.3f);
     CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, 5u, 3u, true, 0u, 2.0));
     for (int sample = 0; sample < JOC_LFE_DELAY_SAMPLES; ++sample) {
@@ -2298,8 +2298,8 @@ void test_joc_frame_state_machine() {
         CHECK(frame.render(EJOC_CORE_CHANNELS, EJOC_CORE_CHANNELS, 0u, 0u, true, 1u, 1.0));
         CHECK(frame.silent_slots(0, EJOC_OUTPUT_CHANNELS - 1));
     }
-    // A frame without JOC metadata always passes the core through, even while
-    // the renderer is in its normal state.
+    // A frame without JOC metadata mid-stream holds the active matrices while
+    // keeping slots 8..15 silent and advancing LFE normally.
     {
         FrameCase frame;
         frame.create();

@@ -239,14 +239,13 @@ and rendering process.
 
 ### How `joc_clipgain` is applied
 
-`joc_clipgain` is folded into the **analysis-side scalar**: `scalar = 1/16 x g`, with
-`g = 2^(x-4)·(1 + y/32)` from the 8-bit field `x:3 | y:5`; the range is 0.0625..15.75. The x16 at the
-output cancels the 1/16, so the net effect is a multiply by `g` and the clamp therefore sits **after**
-the gain (`clamp(16·IQMF·g_interp)`). The scalar is kept in two per-frame slots: the first 256 samples
-of a frame ramp linearly from the previous value, the rest stays constant, and the first frame after a
-reset takes the new value directly. For `g = 1` the interpolation is the identity and
-`clamp(x)·1 == clamp(x·1)`. LFE bypasses the analysis but applies the same full `g` as a sample-wise
-ramp before its 1217-sample delay.
+`joc_clipgain` is applied directly as the **analysis-side scalar** `g = 2^(x-4)·(1 + y/32)` from the
+8-bit field `x:3 | y:5` (range 0.0625..15.75), so the clamp sits **after** the gain
+(`clamp(IQMF·g_interp)`). The scalar is kept in two per-frame slots: the first 256 samples of a frame
+ramp linearly from the previous value, the rest stays constant, and the first frame after a reset takes
+the new value directly. For `g = 1` the interpolation is the identity and `clamp(x)·1 == clamp(x·1)`.
+LFE bypasses the analysis but applies the same full `g` as a sample-wise ramp before its 1217-sample
+delay.
 
 `object_delay_samples` defaults to **1473**, preserving the behaviour of the existing
 implementation; it is a configurable field and changing it changes the OAMD/ADM time

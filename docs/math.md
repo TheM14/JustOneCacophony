@@ -150,10 +150,8 @@ G_{\mathrm{clip}}=
 2^{x-4}\left(1+\frac{y}{32}\right).
 $$
 
-值域为 $[0.0625,15.75]$；$x=4$ 时化为 $1+y/32$。它并入分析端标量
-$S=\frac{1}{16}G_{\mathrm{clip}}$，乘在核心 bed 的每个采样上（QMF 分析之前）；
-对象 inverse QMF 之后的 $\times16$ 抵消 $1/16$，净效果是乘 $G_{\mathrm{clip}}$，因此钳位 $[-1,1]$
-处在增益**之后**。标量按帧保留两个槽，本帧前 256 个采样从上一帧值线性过渡到本帧值、之后为常数，
+值域为 $[0.0625,15.75]$；$x=4$ 时化为 $1+y/32$。它直接作为分析端标量乘在核心 bed 的每个采样上（QMF 分析之前），
+因此钳位 $[-1,1]$ 处在增益**之后**。标量按帧保留两个槽，本帧前 256 个采样从上一帧值线性过渡到本帧值、之后为常数，
 复位后的第一帧直接取新值。LFE 走独立通路，但使用同一个完整 $G_{\mathrm{clip}}$ 的逐点斜坡：
 斜坡在进入 1217-sample 延迟之前乘到 LFE 采样上，见 §8。
 
@@ -239,10 +237,10 @@ $$
 ## 4. 核心 PCM 的 analysis QMF
 
 矩阵输入使用 $N$ 个核心声道（$N\in\{5,7\}$，由 $joc\_dmx\_config\_idx$ 查表得到，
-$k=0\ldots4$ 对应 $N=5,7,7,5,7$）；LFE 走独立路径。核心 PCM 先缩放为
+$k=0\ldots4$ 对应 $N=5,7,7,5,7$）；LFE 走独立路径。核心 PCM 先按逐样本斜坡 $G[n]$（见 §2.4）乘以 $G_{\mathrm{clip}}$：
 
 $$
-\widetilde x_c[n]=\frac{x_c[n]}{16}.
+\widetilde x_c[n]=x_c[n]\cdot G[n].
 $$
 
 令 $\mathcal A_b$ 表示带 polyphase 历史状态的 64-band analysis-QMF 算子，则
@@ -292,7 +290,7 @@ Z_{o,b,t}=
 M_{o,c,b,t}\widehat X_{c,b,t}.
 $$
 
-analysis 输入的 $1/16$ 缩放会在 inverse QMF 输出端由 $\times16$ 抵消，因此矩阵本身不需要额外经验增益。
+分析与合成滤波器组的增益互相归一，矩阵本身不需要额外经验增益。
 
 ## 7. 对象 inverse QMF
 
@@ -320,23 +318,19 @@ $$
 
 ### 7.2 调制与合成
 
-定义旋转系数
+定义旋转系数（$\theta_k=\dfrac{\pi k}{128}$）
 
 $$
-r_k=
-\frac12\left(
-\sin\frac{\pi k}{128}
-+j\cos\frac{\pi k}{128}
-\right),
+r_k=\cos\frac{\pi k}{128}-j\sin\frac{\pi k}{128}=e^{-j\pi k/128},
 $$
 
 并计算
 
 $$
-R_k=2F_kr_k.
+R_k=F_k r_k.
 $$
 
-令 $\mathcal S$ 表示带 640 项 synthesis window 和跨时槽状态的 polyphase 合成算子：
+令 $\mathcal S$ 表示带 640 项 synthesis window（为分析原型窗的时间反转，$W[i]=A[639-i]$）和跨时槽状态的 polyphase 合成算子：
 
 $$
 \mathbf y_{o,t}=
@@ -345,13 +339,13 @@ $$
 \right).
 $$
 
-对象输出为
+由于 $G_{\mathrm{clip}}$ 已在分析端施加，对象输出直接钳位到 $[-1,1]$：
 
 $$
 y_o[64t+r]=
 \mathrm{clip}\left(
-16\,\mathbf y_{o,t}[r],-1,1
-\right)G_{\mathrm{clip}},
+\mathbf y_{o,t}[r],-1,1
+\right),
 $$
 
 其中 $r=0\ldots63$。synthesis 状态必须按时槽连续推进。

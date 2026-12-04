@@ -150,7 +150,7 @@ joc_clipgain when frame_status == 0.  seq is the 10-bit JOC sequence counter.
 When has_metadata is 0 the object descriptors are ignored.
 
 Slot 0 of output16 is the LFE, slots 1..15 are the 15 objects; each frame's
-values are float32(clamped PCM) * output_scale, exactly like the reference.
+values are float32(clamped PCM * output_scale).
 */
 typedef struct ejoc_frame_input {
     uint32_t struct_size;

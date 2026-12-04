@@ -65,7 +65,6 @@ public:
         std::memset(surround_delay_, 0, sizeof(surround_delay_));
         std::memset(surround_history_, 0, sizeof(surround_history_));
         std::memset(lfe_delay_, 0, sizeof(lfe_delay_));
-        std::memset(matrix_previous_, 0, sizeof(matrix_previous_));
         std::memset(synthesis_state_, 0, sizeof(synthesis_state_));
         std::memset(x_, 0, sizeof(x_));
         std::memset(z_, 0, sizeof(z_));
@@ -78,7 +77,6 @@ public:
         state_ = 0;
         expected_seq_ = 0;
         invalid_count_ = 0;
-        last_frame_valid_ = false;
         n_channels_prev_ = -1;
         has_lfe_clipgain_ = false;
         lfe_clipgain_ = 0.0;
@@ -187,9 +185,8 @@ public:
         }
 
         std::memset(output16, 0, sizeof(float) * EJOC_OUTPUT_CHANNELS * EJOC_FRAME_SAMPLES);
-        // Analysis-side scalar = the structural 1/16 times this frame's clipgain.
-        // clipgain enters the analysis at this stage and the x16 at the output
-        // cancels the 1/16, so the net effect is a multiply by joc_clipgain.
+        // Analysis-side scalar = phase_new (unity 1.0 by default) times this
+        // frame's clipgain, so clipgain is applied before the output clamp.
         analysis(bed_planar, static_cast<float>(phase_new * clipgain));
         decode_lfe(lfe, clipgain, output16, output_scale);
         process_objects(object_mask, n_bands, n_dpoints, slope_idx, offset_ts,
@@ -214,8 +211,8 @@ private:
             }
             bit_reverse_[i] = static_cast<uint8_t>(reversed);
             const double theta = kPi * static_cast<double>(i) / 128.0;
-            rotation_sin_[i] = 0.5 * std::sin(theta);
-            rotation_cos_[i] = 0.5 * std::cos(theta);
+            rotation_sin_[i] = std::sin(theta);
+            rotation_cos_[i] = std::cos(theta);
         }
         for (int i = 0; i < 32; ++i) {
             const double angle = -2.0 * kPi * static_cast<double>(i) / 64.0;
@@ -280,7 +277,7 @@ private:
             frequency[k] = {im * a - re * b, im * b + re * a};
         }
         fft64(frequency);
-        constexpr double scale = 1.0 / 64.0;
+        constexpr double scale = 1.0 / 128.0;
         for (int k = 0; k < 32; ++k) {
             x_[channel][2 * k][timeslot] = {frequency[k].re * scale, -frequency[k].im * scale};
             x_[channel][2 * k + 1][timeslot] = {
@@ -367,22 +364,21 @@ private:
 
     void analysis_channel(const int channel) noexcept {
         const float* bed_planar = job_bed_;
-        const float phase_old = job_phase_old_;
-        const float phase_new = job_phase_new_;
+        const double phase_old = static_cast<double>(job_phase_old_);
+        const double phase_new = static_cast<double>(job_phase_new_);
         const bool ramp_phase = phase_old != phase_new;
-        const float phase_step = static_cast<float>((phase_new - phase_old) / 256.0f);
+        const double phase_step = (phase_new - phase_old) / 256.0;
         float scaled[64];
         float delayed[64];
 
         for (int timeslot = 0; timeslot < 24; ++timeslot) {
             for (int sample = 0; sample < 64; ++sample) {
                 const int frame_sample = timeslot * 64 + sample;
-                float gain = phase_new;
-                if (ramp_phase && frame_sample < 256) {
-                    const float product = static_cast<float>(static_cast<float>(frame_sample) * phase_step);
-                    gain = static_cast<float>(phase_old + product);
-                }
-                scaled[sample] = static_cast<float>(bed_planar[channel * 1536 + frame_sample] * gain);
+                const double gain = (ramp_phase && frame_sample < 256)
+                                        ? phase_old + static_cast<double>(frame_sample) * phase_step
+                                        : phase_new;
+                scaled[sample] = static_cast<float>(
+                    static_cast<double>(bed_planar[channel * 1536 + frame_sample]) * gain);
             }
             // L/R/C and, for 7 core channels, the extra pair (5 and 6) take the
             // ten-slot delay here; Ls/Rs take the same delay inside surround_post().
@@ -401,9 +397,9 @@ private:
     }
 
     // Frames the analysis QMF of the core PCM with the given analysis-side
-    // scalar (the structural 1/16 times joc_clipgain).  The scalar ramps over the
-    // frame's first 256 samples from the previous frame's value; the first frame
-    // after a reset takes it directly.
+    // scalar (joc_clipgain).  The scalar ramps over the frame's first 256
+    // samples from the previous frame's value; the first frame after a reset
+    // takes it directly.
     void analysis(const float* bed_planar, const float scalar) noexcept {
         job_bed_ = bed_planar;
         job_phase_old_ = analysis_phase_;
@@ -443,7 +439,7 @@ private:
         for (uint32_t channel = 0; channel < core_channels_; ++channel) {
             for (int subband = 0; subband < 64; ++subband) {
                 const int parameter_band = pb_map[subband];
-                const double previous = matrix_previous_[object][channel][subband];
+                const double previous = prev_matrix_[object][channel][subband];
                 const double target0 = dq[dq_index(object, 0, channel, parameter_band)];
                 const double target1 = points == 2
                     ? dq[dq_index(object, 1, channel, parameter_band)]
@@ -475,7 +471,7 @@ private:
                     z_[object][subband][timeslot].im += x_[channel][subband][timeslot].im * coefficient;
                     last = coefficient;
                 }
-                matrix_previous_[object][channel][subband] = last;
+                prev_matrix_[object][channel][subband] = last;
             }
         }
     }
@@ -484,20 +480,21 @@ private:
         for (int block = 0; block < 16; ++block) {
             for (int lane = 0; lane < 4; ++lane) {
                 const int sample = block * 4 + lane;
+                const double* win = tables::kAnalysisWindow + (63 - sample);
                 const int state_base = block * 36 + lane;
                 const double even = rotated[block * 8 + lane * 2];
                 const double odd = rotated[block * 8 + lane * 2 + 1];
-                output[sample] = 2.0 * (
-                    tables::kQmf5Window[sample] * even + state[state_base]);
+                output[sample] = 2.0 * (win[9 * 64] * even + state[state_base]);
 
-                state[state_base] = tables::kQmf5Window[1 * 64 + sample] * odd + state[state_base + 4];
-                for (int slot = 0; slot < 7; ++slot) {
-                    const double alternating = (slot & 1) == 0 ? even : odd;
-                    state[state_base + (slot + 1) * 4] =
-                        tables::kQmf5Window[(slot + 2) * 64 + sample] * alternating +
-                        state[state_base + (slot + 2) * 4];
-                }
-                state[state_base + 8 * 4] = tables::kQmf5Window[9 * 64 + sample] * odd;
+                state[state_base] = win[8 * 64] * odd + state[state_base + 4];
+                state[state_base + 1 * 4] = win[7 * 64] * even + state[state_base + 2 * 4];
+                state[state_base + 2 * 4] = win[6 * 64] * odd + state[state_base + 3 * 4];
+                state[state_base + 3 * 4] = win[5 * 64] * even + state[state_base + 4 * 4];
+                state[state_base + 4 * 4] = win[4 * 64] * odd + state[state_base + 5 * 4];
+                state[state_base + 5 * 4] = win[3 * 64] * even + state[state_base + 6 * 4];
+                state[state_base + 6 * 4] = win[2 * 64] * odd + state[state_base + 7 * 4];
+                state[state_base + 7 * 4] = win[1 * 64] * even + state[state_base + 8 * 4];
+                state[state_base + 8 * 4] = win[0] * odd;
             }
         }
     }
@@ -525,16 +522,16 @@ private:
                 const double im = frequency[k].im;
                 const double sin_component = rotation_sin_[k];
                 const double cos_component = rotation_cos_[k];
-                rotated[2 * k] = 2.0 * (re * cos_component + im * sin_component);
-                rotated[2 * k + 1] = 2.0 * (im * cos_component - re * sin_component);
+                rotated[2 * k] = re * cos_component + im * sin_component;
+                rotated[2 * k + 1] = im * cos_component - re * sin_component;
             }
             qmf5_step(state, rotated, pcm64);
             for (int sample = 0; sample < 64; ++sample) {
-                // The clamp is on the ×16 object PCM; joc_clipgain already
-                // entered the analysis, so only the user output gain remains, and
-                // it is a float32 multiply like the reference.
-                const double clipped = clamp_unit(16.0 * pcm64[sample]);
-                destination[timeslot * 64 + sample] = static_cast<float>(clipped) * output_scale;
+                // joc_clipgain already entered the analysis, so the clamp sits
+                // after the gain and only the user output scale remains.
+                const double clipped = clamp_unit(pcm64[sample]);
+                destination[timeslot * 64 + sample] =
+                    static_cast<float>(clipped * static_cast<double>(output_scale));
             }
         }
     }
@@ -661,16 +658,17 @@ private:
         lfe_clipgain_ = new_gain;
 
         float* channel0 = output16;
+        const double out_scale = static_cast<double>(output_scale);
         for (int sample = 0; sample < kLfeDelay; ++sample) {
             channel0[sample] =
-                static_cast<float>(clamp_unit(lfe_delay_[sample])) * output_scale;
+                static_cast<float>(clamp_unit(lfe_delay_[sample]) * out_scale);
         }
         for (int sample = kLfeDelay; sample < EJOC_FRAME_SAMPLES; ++sample) {
             const int input = sample - kLfeDelay;
             const double gain = input < 256 ? ramp[input] : new_gain;
             const double value = (lfe != nullptr) ? static_cast<double>(lfe[input]) : 0.0;
             channel0[sample] =
-                static_cast<float>(clamp_unit(value * gain)) * output_scale;
+                static_cast<float>(clamp_unit(value * gain) * out_scale);
         }
         for (int sample = 0; sample < kLfeDelay; ++sample) {
             const int input = sample + (EJOC_FRAME_SAMPLES - kLfeDelay);
@@ -690,14 +688,14 @@ private:
     // produces the complete 16-channel object frame.
 
     float held_analysis_scalar() const noexcept {
-        // Sentinel: a renderer that has not seen a JOC frame yet reports the
-        // structural 1/16, i.e. clipgain 1.0.
-        return (analysis_phase_ <= 0.0f && analysis_phase_ != 0.0f) ? 0.0625f
+        // Sentinel: a renderer that has not seen a JOC frame yet reports unity
+        // gain (clipgain 1.0).
+        return (analysis_phase_ <= 0.0f && analysis_phase_ != 0.0f) ? 1.0f
                                                                    : analysis_phase_;
     }
 
     double held_clipgain() const noexcept {
-        return static_cast<double>(held_analysis_scalar()) * 16.0;
+        return static_cast<double>(held_analysis_scalar());
     }
 
     // The 10-bit JOC sequence counter wraps from 1023 back to 1.
@@ -800,7 +798,6 @@ private:
         if (status == 9u) {
             state_ = 4u;
         }
-        last_frame_valid_ = valid;
         return pre_state;
     }
 
@@ -880,17 +877,17 @@ private:
         static constexpr int kSourceForSlot[EJOC_CORE_OUT_CHANNELS] = {
             EJOC_LFE_SLOT, 0, 1, 2, 4, 5, 6, 7,
         };
+        const double out_scale = static_cast<double>(output_scale);
         for (int slot = 0; slot < EJOC_CORE_OUT_CHANNELS; ++slot) {
             const int source = kSourceForSlot[slot];
             float* destination = output16 + slot * EJOC_FRAME_SAMPLES;
             for (int sample = 0; sample < kLfeDelay; ++sample) {
                 destination[sample] = static_cast<float>(
-                    core_history_[source][EJOC_FRAME_SAMPLES - kLfeDelay + sample]) *
-                    output_scale;
+                    core_history_[source][EJOC_FRAME_SAMPLES - kLfeDelay + sample] * out_scale);
             }
             for (int sample = kLfeDelay; sample < EJOC_FRAME_SAMPLES; ++sample) {
                 destination[sample] =
-                    static_cast<float>(core8_[source][sample - kLfeDelay]) * output_scale;
+                    static_cast<float>(core8_[source][sample - kLfeDelay] * out_scale);
             }
         }
     }
@@ -1101,7 +1098,7 @@ private:
         float phase_new;
         if ((mode == FrameMode::Normal || mode == FrameMode::HardCut) && valid_metadata) {
             clipgain = input.clipgain;
-            phase_new = static_cast<float>(0.0625 * clipgain);
+            phase_new = static_cast<float>(clipgain);
         } else {
             // Held frames reuse the current clipgain; they do not retune it.
             clipgain = held_clipgain();
@@ -1165,8 +1162,8 @@ private:
     int job_count_ = 0;
     JobKind job_kind_ = JobKind::Objects;
     const float* job_bed_ = nullptr;
-    float job_phase_old_ = 0.0625f;
-    float job_phase_new_ = 0.0625f;
+    float job_phase_old_ = 1.0f;
+    float job_phase_new_ = 1.0f;
     const uint8_t* job_n_bands_ = nullptr;
     const uint8_t* job_n_dpoints_ = nullptr;
     const uint8_t* job_slope_idx_ = nullptr;
@@ -1191,7 +1188,6 @@ private:
     // held frame keeps the last applied gain.
     double lfe_clipgain_ = 0.0;
     bool has_lfe_clipgain_ = false;
-    alignas(64) double matrix_previous_[15][EJOC_MAX_CORE_CHANNELS][64];
     alignas(64) double synthesis_state_[15][640];
     alignas(64) Complex x_[EJOC_MAX_CORE_CHANNELS][64][24];
     alignas(64) Complex z_[15][64][24];
@@ -1201,7 +1197,6 @@ private:
     uint32_t state_ = 0;
     uint32_t expected_seq_ = 0;
     uint32_t invalid_count_ = 0;
-    bool last_frame_valid_ = false;
     int n_channels_prev_ = -1;
     alignas(64) double prev_matrix_[EJOC_MAX_OBJECTS][EJOC_MAX_CORE_CHANNELS][64];
     bool prev_present_[EJOC_MAX_OBJECTS];
