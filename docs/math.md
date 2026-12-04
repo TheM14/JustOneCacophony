@@ -222,8 +222,8 @@ $$
 $$
 M_{o,c,b,t}=
 \begin{cases}
-(1-\alpha_t)P_{o,c,b}+\alpha_t D_0, & t = 0\ldots 10, \quad \alpha_t = \dfrac{t+1}{12},\\[1mm]
-D_0, & t = 11,\\[1mm]
+(1-\alpha_t)P_{o,c,b}+\alpha_t D_0, & t = 0\ldots 10, \quad \alpha_t = \dfrac{t+1}{12},\\
+D_0, & t = 11,\\
 (1-\beta_t)D_0+\beta_t D_1, & t = 12\ldots 23, \quad \beta_t = \dfrac{t-11}{12}.
 \end{cases}
 $$
@@ -270,8 +270,8 @@ Ls、Rs 的 10 时槽延迟在环绕通路内完成，延迟线照常推进；$b
 $$
 \widehat X_{c,b,t}=
 \begin{cases}
--j\,X_{c,b,t-10}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b > 0,\\[1mm]
-\sum_{m=0}^{20} h_m X_{c,0,t-m}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b = 0,\\[1mm]
+-j\,X_{c,b,t-10}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b > 0,\\
+\sum_{m=0}^{20} h_m X_{c,0,t-m}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b = 0,\\
 X_{c,b,t-10}, & \text{其他情况}.
 \end{cases}
 $$
@@ -628,10 +628,10 @@ $b_{\mathrm{tb}}$ 作用于顶部。二者按 $1/16$ 网格量化，只在显式
 $$
 B_b(y)=
 \begin{cases}
-y, & y \le 0.05 \text{ 或 } y \ge 0.95,\\[2pt]
-(1+s)y - 0.05s, & 0.05 < y < 0.5, \quad b > 0,\\[2pt]
-(1-s)(y-0.5) + 0.5 + 0.45s, & 0.5 \le y < 0.95, \quad b > 0,\\[2pt]
-(1-s)y + 0.05s, & 0.05 < y < 0.5, \quad b < 0,\\[2pt]
+y, & y \le 0.05 \text{ 或 } y \ge 0.95,\\
+(1+s)y - 0.05s, & 0.05 < y < 0.5, \quad b > 0,\\
+(1-s)(y-0.5) + 0.5 + 0.45s, & 0.5 \le y < 0.95, \quad b > 0,\\
+(1-s)y + 0.05s, & 0.05 < y < 0.5, \quad b < 0,\\
 (1+s)(y-0.5) + 0.5 - 0.45s, & 0.5 \le y < 0.95, \quad b < 0.
 \end{cases}
 $$

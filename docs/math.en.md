@@ -227,8 +227,8 @@ becomes present again.
 $$
 M_{o,c,b,t}=
 \begin{cases}
-(1-\alpha_t)P_{o,c,b}+\alpha_t D_0, & t = 0\ldots 10, \quad \alpha_t = \dfrac{t+1}{12},\\[1mm]
-D_0, & t = 11,\\[1mm]
+(1-\alpha_t)P_{o,c,b}+\alpha_t D_0, & t = 0\ldots 10, \quad \alpha_t = \dfrac{t+1}{12},\\
+D_0, & t = 11,\\
 (1-\beta_t)D_0+\beta_t D_1, & t = 12\ldots 23, \quad \beta_t = \dfrac{t-11}{12}.
 \end{cases}
 $$
@@ -276,8 +276,8 @@ the **same switch** $\sigma(k) = 1 \iff k \in \lbrace 3, 4 \rbrace$:
 $$
 \widehat X_{c,b,t}=
 \begin{cases}
--j\,X_{c,b,t-10}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b > 0,\\[1mm]
-\sum_{m=0}^{20} h_m X_{c,0,t-m}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b = 0,\\[1mm]
+-j\,X_{c,b,t-10}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b > 0,\\
+\sum_{m=0}^{20} h_m X_{c,0,t-m}, & \sigma(k) = 1, \quad c \in \lbrace Ls, Rs \rbrace, \quad b = 0,\\
 X_{c,b,t-10}, & \text{otherwise}.
 \end{cases}
 $$
@@ -645,10 +645,10 @@ Writing $n = \mathrm{round}(16\lvert b \rvert)$ and $s = n/18$, the single-layer
 $$
 B_b(y)=
 \begin{cases}
-y, & y \le 0.05 \text{ or } y \ge 0.95,\\[2pt]
-(1+s)y - 0.05s, & 0.05 < y < 0.5, \quad b > 0,\\[2pt]
-(1-s)(y-0.5) + 0.5 + 0.45s, & 0.5 \le y < 0.95, \quad b > 0,\\[2pt]
-(1-s)y + 0.05s, & 0.05 < y < 0.5, \quad b < 0,\\[2pt]
+y, & y \le 0.05 \text{ or } y \ge 0.95,\\
+(1+s)y - 0.05s, & 0.05 < y < 0.5, \quad b > 0,\\
+(1-s)(y-0.5) + 0.5 + 0.45s, & 0.5 \le y < 0.95, \quad b > 0,\\
+(1-s)y + 0.05s, & 0.05 < y < 0.5, \quad b < 0,\\
 (1+s)(y-0.5) + 0.5 - 0.45s, & 0.5 \le y < 0.95, \quad b < 0.
 \end{cases}
 $$
