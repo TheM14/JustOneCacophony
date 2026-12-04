@@ -150,14 +150,12 @@ G_{\mathrm{clip}}=
 2^{x-4}\left(1+\frac{y}{32}\right).
 $$
 
-Its range is $[0.0625,15.75]$; at $x=4$ it reduces to $1+y/32$. It is folded into the analysis-side
-scalar $S=\frac{1}{16}G_{\mathrm{clip}}$, which multiplies every core-bed sample before the QMF
-analysis; the $\times16$ after the object inverse QMF cancels the $1/16$, so the net effect is a multiply
-by $G_{\mathrm{clip}}$ and the $[-1,1]$ clamp sits **after** the gain. The scalar keeps two per-frame
-slots: the first 256 samples of a frame ramp linearly from the previous frame's value to this frame's
-value and the rest stays constant, and the first frame after a reset takes the new value directly. LFE
-uses a separate path but applies the same full $G_{\mathrm{clip}}$ as a sample-wise ramp before its
-1217-sample delay; see section 8.
+Its range is $[0.0625,15.75]$; at $x=4$ it reduces to $1+y/32$. It is applied directly as the
+analysis-side scalar multiplying every core-bed sample before the QMF analysis, so the $[-1,1]$ clamp
+sits **after** the gain. The scalar keeps two per-frame slots: the first 256 samples of a frame ramp
+linearly from the previous frame's value to this frame's value and the rest stays constant, and the
+first frame after a reset takes the new value directly. LFE uses a separate path but applies the same
+full $G_{\mathrm{clip}}$ as a sample-wise ramp before its 1217-sample delay; see section 8.
 
 ## 3. Parameter-band expansion and time interpolation
 
@@ -244,10 +242,10 @@ $D_0$ from $o_0$ on.
 
 ## 4. Analysis QMF for core PCM
 
-The matrix input uses $N$ core channels ($N\in\{5,7\}$, read from $joc\_dmx\_config\_idx$: $k=0\ldots4$ maps to $N=5,7,7,5,7$); LFE follows a separate path. Core PCM is first scaled as
+The matrix input uses $N$ core channels ($N\in\{5,7\}$, read from $joc\_dmx\_config\_idx$: $k=0\ldots4$ maps to $N=5,7,7,5,7$); LFE follows a separate path. Core PCM is first multiplied by the sample-wise $G_{\mathrm{clip}}$ ramp $G[n]$ (section 2.4):
 
 $$
-\widetilde x_c[n]=\frac{x_c[n]}{16}.
+\widetilde x_c[n]=x_c[n]\cdot G[n].
 $$
 
 Let $\mathcal A_b$ denote the 64-band analysis-QMF operator with polyphase history state. Then
@@ -299,7 +297,7 @@ Z_{o,b,t}=
 M_{o,c,b,t}\widehat X_{c,b,t}.
 $$
 
-The $1/16$ analysis-input scale is canceled by the $\times16$ factor after inverse QMF, so the matrix itself needs no additional empirical gain.
+The analysis and synthesis filterbanks have unit round-trip normalization, so the matrix itself needs no additional empirical gain.
 
 ## 7. Object inverse QMF
 
@@ -327,23 +325,19 @@ $$
 
 ### 7.2 Modulation and synthesis
 
-Define the rotation coefficient
+Define the rotation coefficient ($\theta_k=\dfrac{\pi k}{128}$)
 
 $$
-r_k=
-\frac12\left(
-\sin\frac{\pi k}{128}
-+j\cos\frac{\pi k}{128}
-\right),
+r_k=\cos\frac{\pi k}{128}-j\sin\frac{\pi k}{128}=e^{-j\pi k/128},
 $$
 
 and compute
 
 $$
-R_k=2F_kr_k.
+R_k=F_k r_k.
 $$
 
-Let $\mathcal S$ denote polyphase synthesis with a 640-value synthesis window and cross-slot state:
+Let $\mathcal S$ denote polyphase synthesis with a 640-value synthesis window (the time reversal of the analysis prototype, $W[i]=A[639-i]$) and cross-slot state:
 
 $$
 \mathbf y_{o,t}=
@@ -352,13 +346,13 @@ $$
 \right).
 $$
 
-Object output is
+Because $G_{\mathrm{clip}}$ is applied at the analysis input, object output is clamped directly to $[-1,1]$:
 
 $$
 y_o[64t+r]=
 \mathrm{clip}\left(
-16\,\mathbf y_{o,t}[r],-1,1
-\right)G_{\mathrm{clip}},
+\mathbf y_{o,t}[r],-1,1
+\right),
 $$
 
 where $r=0\ldots63$. Synthesis state must advance continuously by slot.

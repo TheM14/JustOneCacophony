@@ -275,12 +275,12 @@ JustOneCacophony/
 - 覆盖 `joc_dmx_config_idx` 0..4 的全部档位（$N=5,7,7,5,7$，相位开关 $\sigma(k)$ 同时门控 Ls/Rs 的 $-j$ 旋转与 band-0 FIR）。7 通道档位必须解出 8 通道床，且需要依赖子流的 `chanmap` 才能确定额外那一对：缺少核心子流或缺少 `chanmap` 仍按变体报错；`chanmap` 声明的额外对与 $k$ 不一致、或 OAMD bed 掩码与 $k$ 不一致时，只记入 `diagnostics` 并继续解码——额外那对的**身份**只进元数据、不进 DSP（§10.1），床映射按 `chanmap` 的通道码做。
 - 同一音频帧里出现多个含 ID11/ID14 的 EMDF 容器时（其中一个容器可能不是本帧的 JOC 参数：ID14 声明的对象数超出其字节所能容纳的范围，ID11 也可能没有 groupid），按 ETSI TS 103 420 §8.2 + Table 56 的关联规则打分选取：**OAMD 与 JOC 载荷 groupid 相同且 ID14 能完整解析**的容器优先，其次只看 ID14 能否完整解析；只有唯一最高分才采用，其余记入 `diagnostics`（`emdf/extra_container_ignored`），并列或全部为 0 仍报变体。
 - 额外那一对的身份以 TS 103 420 Table 47/Table 48 为准（$k=1\to$Lb/Rb，$k\in\{2,4\}\to$Tfl/Tfr，$N=5,7,7,5,7$）；Annex E.3 规定依赖子流的 `chanmap`（若存在）**应**指明 Table 47 的某种配置，因此 `*_5_1_2top_*`（chanmap 写 Lts/Rts）属于不满足 "shall" 的素材，我们按"记诊断 + 继续解码"容错处理。
-- 不含 JOC 元数据（ID11 + ID14）的 E-AC-3 输入不在支持范围；解码过程中若个别音频帧没有 JOC EMDF，该帧输出核心 PCM 直通（8 路核心按 identity 写入输出槽 0..7，每路延迟 1217 采样），并以 `joc_frame_missing` 记入 `diagnostics`。
+- 不含 JOC 元数据（ID11 + ID14）的 E-AC-3 输入不在支持范围；解码过程中若个别音频帧没有 JOC EMDF，该帧输出核心 PCM 直通（槽 0 放 LFE、槽 1..7 放 L,R,C,Ls,Rs,(Lrs,Rrs)，每路延迟 1217 采样），并以 `joc_frame_missing` 记入 `diagnostics`。
 - 扬声器渲染应用 OAMD 的对象属性：每块增益/inactive、zone/elevation、size/snap/divergence、priority 尺寸预算、element 5 位置细化、ISF 基矩阵和 bed distribute；SOFA 双耳路径仍只覆盖普通点对象，这些对象控制不在双耳路径范围内。
 - 扬声器渲染从 OAMD 元数据读取 warp、trim 和 front/back balance；命令行不提供 warp 覆盖。通用渲染参数支持 warp 0/1，以及先渲染到 7.1.x 再按 PLIIx 或 Standard（Lo/Ro）折回 5.1.x 的 warp 2/3；校准参数始终按最终目标布局选择。原始对象轨迹与 binaural 不预处理这些扬声器控制，参数和顺序见 [数学说明 §12](docs/math.md)。
 - 多数据点、少见参数带配置和特殊 OAMD 调度的覆盖度低于常见 12-band、单数据点素材。
-- `joc_clipgain` 在**分析端**并入分析标量：`标量 = 1/16 × g`（`g = 2^(x−4)·(1 + y/32)`，值域 0.0625..15.75），出口的
-  ×16 抵消 1/16，净效果是 `×g`，clamp 因此处在增益**之后**。标量按帧保存两个槽（上一帧值 → 本帧值），
+- `joc_clipgain` 在**分析端**直接作为分析标量 `g`（`g = 2^(x−4)·(1 + y/32)`，值域 0.0625..15.75）乘在核心 bed 上，
+  clamp 因此处在增益**之后**。标量按帧保存两个槽（上一帧值 → 本帧值），
   本帧前 256 个采样线性过渡、之后为常数，复位后的第一帧直接取新值；`g = 1` 时插值恒等，且 `clamp(x)·1 == clamp(x·1)`。
   LFE 走独立通路，但使用同一个完整 `g` 的逐点斜坡，并乘在 1217-sample 延迟之前。
 - 扬声器 limiter 不属于当前实现的主公式。

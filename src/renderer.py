@@ -2,24 +2,32 @@
 
 管线（每帧）：
   核心 PCM（N=5 或 7 路全频段通道，按 k 查表）→ QMF 分析 x → 对象矩阵 z = Σ m·x
-  → 对象时域组装（前步、64 点 FFT、旋转、合成窗）→ ×16 + clamp
+  → 对象时域组装（前步、64 点 FFT、旋转、合成窗）→ clamp
   → LFE 专用 1217-sample 环形延迟（逐点乘 clipgain 斜坡）
   → 16ch（ch0 = LFE, ch1-15 = 15 对象）→ ×output_scale
-  无元数据帧改为 8 路核心 PCM identity 直通（槽 0..7，每路延迟 1217），槽 8..15 为零。
+  无元数据帧改为 8 路核心 PCM identity 直通（槽 0 = LFE，槽 1..7 = L,R,C,Ls,Rs,(Lrs,Rrs)，每路延迟 1217），槽 8..15 为零。
 
 跨帧状态：seq 状态机（state/expected/无效帧计数）、每对象的 prev 矩阵与存在标记、
 QMF 分析与合成状态、LFE 延迟环、直通渲染的 8 路核心 PCM 历史。
 
 output_scale:
-  默认 1.0（0 dB）。用户选择的 dB 在命令行转换为 float32 系数；该系数
-  不进入 JOC 数学本体，也不是 joc_clipgain。
+  默认 1.0（0 dB）。用户选择的 dB 在命令行转换为 float32 系数，在输出端以
+  float64 乘完再转 float32；该系数不进入 JOC 数学本体，也不是 joc_clipgain。
 """
 import numpy as np
 
 from joc_decode import SIGMA_DMX_CONFIGS, parse_joc, diff_decode, dequantize
-from joc_qmf import (N, QMF5_WINDOW, qmf_analysis_frame,
-                     surround_post_frame, interp_matrix)
+from joc_qmf import (N, ANALYSIS_WINDOW, ROTATION_SIN, ROTATION_COS,
+                     qmf_analysis_frame, surround_post_frame, interp_matrix)
 from evo_unpack import unpack_evolution
+
+# 合成原型窗是分析原型窗的时间反转：W[p, m] = A[9 - p, 63 - m]。
+_SYNTH_W10 = ANALYSIS_WINDOW[::-1, ::-1].copy()
+_SYNTH_W0 = _SYNTH_W10[0].reshape(1, 16, 4)
+_SYNTH_W_REST = _SYNTH_W10[1:10].reshape(9, 16, 4).transpose(1, 0, 2)[None, ...]
+_SYNTH_ROT = np.empty(128, dtype=np.float64)
+_SYNTH_ROT[0::2] = ROTATION_SIN
+_SYNTH_ROT[1::2] = ROTATION_COS
 
 CORE_CHANNELS = [0, 1, 2, 4, 5]  # L R C Ls Rs（EAC3 5.1 核心顺序）
 FRAME_SAMPLES = 1536
@@ -68,22 +76,20 @@ class JocRenderer:
         self._state = 0
         self._expected = 0
         self._invalid_count = 0
-        self._last_frame_valid = False
         self._n_channels_prev = None
         self._config_idx = 3
         self._last_x = None               # 仅供逐槽诊断读取，不参与状态推进
-        self._rot = None                  # 每带旋转表
 
     def held_analysis_scalar(self):
-        """当前分析端标量；还没有过 JOC 帧时用结构常数 1/16。"""
+        """当前分析端标量；还没有过 JOC 帧时用单位增益 1.0。"""
         value = self._analysis_phase
         if value <= 0.0 and value != 0.0:      # 哨兵
-            return np.float32(0.0625)
+            return np.float32(1.0)
         return value
 
     def held_clipgain(self):
         """当前生效的完整 clipgain；没有历史时为 1.0。"""
-        return float(self.held_analysis_scalar()) * 16.0
+        return float(self.held_analysis_scalar())
 
     @staticmethod
     def decode_payload(payload_bytes):
@@ -106,13 +112,13 @@ class JocRenderer:
         mix_dq = dequantize(out, mix_q)
         return out, mix_q, mix_dq
 
-    def qmf_x(self, bed_pcm, phase_new=0.0625, apply_dc_filter=True, rotate=True):
+    def qmf_x(self, bed_pcm, phase_new=1.0, apply_dc_filter=True, rotate=True):
         """核心 N ch PCM → 对象矩阵使用的复数 QMF ``x``。
 
-        phase_new 是分析端标量：结构常数 1/16 × 本帧 joc_clipgain。先以 float32
-        对当前帧应用它；相比上一帧变化时仅前 256 个样本从旧值线性过渡。缩放后的
-        L/R/C 与 N=7 时的第 6、7 路延迟 10 槽，Ls/Rs 不延迟，再进入分析 QMF；
-        出口的 ×16 抵消 1/16，净效果是 ×joc_clipgain。``apply_dc_filter`` 与 ``rotate`` 是规格 §4 的同一个
+        phase_new 是分析端标量（本帧 joc_clipgain）。相比上一帧变化时仅前
+        256 个样本以 float64 从旧值线性过渡到新值，乘到核心 PCM 后量化为
+        float32；缩放后的 L/R/C 与 N=7 时的第 6、7 路延迟 10 槽，Ls/Rs 不延迟，
+        再进入分析 QMF。``apply_dc_filter`` 与 ``rotate`` 是规格 §4 的同一个
         σ(k) 开关，控制 Ls/Rs 的 band-0 21-tap DC 补偿与 -j 旋转。
         """
         pcm = np.asarray(bed_pcm, dtype=np.float32)
@@ -121,13 +127,15 @@ class JocRenderer:
             raise ValueError(f"核心帧应为 (5,1536) 或 (7,1536)，实际 {pcm.shape}")
         new_phase = np.float32(phase_new)
         old_phase = self._analysis_phase
-        if old_phase <= 0.0 and old_phase != 0.0:      # 哨兵：首帧/复位后不做过过渡
+        if old_phase <= 0.0 and old_phase != 0.0:      # 哨兵：首帧/复位后不做过渡
             old_phase = new_phase
-        gains = np.full(FRAME_SAMPLES, new_phase, dtype=np.float32)
-        if old_phase != new_phase:
-            step = np.float32((new_phase - old_phase) / np.float32(256.0))
-            gains[:256] = old_phase + np.arange(256, dtype=np.float32) * step
-        scaled = np.multiply(pcm, gains[None, :], dtype=np.float32).reshape(
+        old_gain = float(old_phase)
+        new_gain = float(new_phase)
+        gains = np.full(FRAME_SAMPLES, new_gain, dtype=np.float64)
+        if old_gain != new_gain:
+            gains[:256] = old_gain + np.arange(256, dtype=np.float64) * (
+                (new_gain - old_gain) / 256.0)
+        scaled = (pcm.astype(np.float64) * gains[None, :]).astype(np.float32).reshape(
             n_channels, 24, 64)
 
         # 走外部延迟线的通道：前级 L/R/C，以及 N=7 时额外那一对（索引 5、6）。
@@ -216,7 +224,6 @@ class JocRenderer:
         self._state = state
         if status == STATUS_CORE_CHANNEL_CHANGE:
             self._state = 4
-        self._last_frame_valid = valid
         return pre_state
 
     def object_z(self, out, mix_dq, x):
@@ -258,16 +265,6 @@ class JocRenderer:
         return {obj: np.zeros((N, 24), dtype=np.complex128)
                 for obj in range(MAX_OBJECTS)}
 
-    def _rot_table_86840(self):
-        """生成 ``θ=πk/128`` 的 ``0.5·(sin θ, cos θ)`` 旋转表。"""
-        if self._rot is None:
-            k = np.arange(64)
-            theta = np.pi * k / 128.0
-            self._rot = np.empty(128, dtype=np.float64)
-            self._rot[0::2] = 0.5 * np.sin(theta)   # sin 分量
-            self._rot[1::2] = 0.5 * np.cos(theta)   # cos 分量
-        return self._rot
-
     @staticmethod
     def _front_step(src):
         """重排 128 个交织复数分量：
@@ -295,7 +292,7 @@ class JocRenderer:
 
     @staticmethod
     def _h0b0_vec(a2, a3):
-        """NumPy 向量化的 ``out = 2·复乘(a2, a3)``，re/im 交织。"""
+        """NumPy 向量化的复数旋转 ``out = a2 · (cos θ − j·sin θ)``，re/im 交织。"""
         a2 = np.asarray(a2, dtype=np.float64)
         a3 = np.asarray(a3, dtype=np.float64)
         shape = a2.shape[:-1] + (16, 4)
@@ -303,15 +300,15 @@ class JocRenderer:
         v12 = a2[..., 0::2].reshape(shape)
         v13 = a3[..., 0::2].reshape(a3.shape[:-1] + (16, 4))
         v14 = a3[..., 1::2].reshape(a3.shape[:-1] + (16, 4))
-        v15 = (v11 * v14 - v12 * v13) * 2.0
-        v16 = (v12 * v14 + v11 * v13) * 2.0
+        v15 = v11 * v14 - v12 * v13
+        v16 = v12 * v14 + v11 * v13
         out = np.empty_like(a2)
         out[..., 0::2] = v16.reshape(a2.shape[:-1] + (64,))
         out[..., 1::2] = v15.reshape(a2.shape[:-1] + (64,))
         return out
 
     @staticmethod
-    def _qmf5_vec(state, win_flat, rot):
+    def _qmf5_vec(state, rot):
         """推进合成窗状态并返回 64 个时域样本。"""
         state = np.asarray(state, dtype=np.float64)
         rot = np.asarray(rot, dtype=np.float64)
@@ -324,17 +321,13 @@ class JocRenderer:
         v22 = rot2[..., 0:8:2]
         v19 = rot2[..., 1:8:2]
         S = state[:, :576].reshape(len(state), 16, 9, 4)
-        w10 = win_flat[:640].reshape(10, 64)
-        idx = np.arange(16)[:, None] * 4 + np.arange(4)
-        w0 = w10[0, idx][None, ...]
-        w_all = w10[1:10, idx].transpose(1, 0, 2)[None, ...]
-        out64 = (2.0 * (w0 * v22 + S[:, :, 0])).reshape(len(state), 64)
+        out64 = (2.0 * (_SYNTH_W0 * v22 + S[:, :, 0])).reshape(len(state), 64)
         # 输出使用窗行 0，状态第 0 行从窗行 1 开始推进。
-        S[:, :, 0] = w_all[:, :, 0] * v19 + S[:, :, 1]
+        S[:, :, 0] = _SYNTH_W_REST[:, :, 0] * v19 + S[:, :, 1]
         for k in range(7):
             alt = v22 if k % 2 == 0 else v19
-            S[:, :, k + 1] = w_all[:, :, k + 1] * alt + S[:, :, k + 2]
-        S[:, :, 8] = w_all[:, :, 8] * v19
+            S[:, :, k + 1] = _SYNTH_W_REST[:, :, k + 1] * alt + S[:, :, k + 2]
+        S[:, :, 8] = _SYNTH_W_REST[:, :, 8] * v19
         return out64[0] if single else out64
 
     def dll_synth_objects(self, z_all):
@@ -347,7 +340,6 @@ class JocRenderer:
             return {}
         z = np.stack([z_all[obj] for obj in object_ids], axis=0)
         state = self._synthesis_state[object_ids].copy()
-        rot868 = self._rot_table_86840()
         pcm = np.zeros((len(object_ids), FRAME_SAMPLES), dtype=np.float64)
         for tsg in range(6):
             ring = np.zeros((len(object_ids), 512), dtype=np.float64)
@@ -357,20 +349,15 @@ class JocRenderer:
             slots[..., 1::2] = chunk.imag
             for it in range(4):
                 zone = self._front_step(ring[:, 128 * it:128 * it + 128])
-                zone = self._h0b0_vec(self._h880_vec(zone), rot868)
-                ring[:, 64 * it:64 * it + 64] = self._qmf5_vec(state, QMF5_WINDOW, zone)
-            pcm[:, tsg * 256:(tsg + 1) * 256] = np.clip(16.0 * ring[:, :256], -1.0, 1.0)
+                zone = self._h0b0_vec(self._h880_vec(zone), _SYNTH_ROT)
+                ring[:, 64 * it:64 * it + 64] = self._qmf5_vec(state, zone)
+            pcm[:, tsg * 256:(tsg + 1) * 256] = np.clip(ring[:, :256], -1.0, 1.0)
         self._synthesis_state[object_ids] = state
         return {obj: pcm[i] for i, obj in enumerate(object_ids)}
 
     def dll_synth_object(self, obj, z):
         """单对象兼容入口；整帧渲染使用对象维批量实现。"""
         return self.dll_synth_objects({obj: z})[obj]
-
-    @staticmethod
-    def _win_flat():
-        """返回逆 QMF 使用的 640 项有效合成窗表。"""
-        return QMF5_WINDOW
 
     def decode_lfe(self, lfe_pcm, clipgain=None):
         """核心 ch3/LFE 乘逐点增益斜坡，再经跨帧 1217-sample 延迟输出到 ch0。
@@ -426,8 +413,11 @@ class JocRenderer:
         """每帧执行一次状态机并按结果分派渲染。"""
         pcm = self._validate_bed(bed_pcm)
         n_channels = pcm.shape[0]
-        if self._n_channels_prev is not None and n_channels != self._n_channels_prev:
+        layout_changed = (self._n_channels_prev is not None
+                          and n_channels != self._n_channels_prev)
+        if layout_changed:
             self._clear_unused_channels(n_channels)
+            self._lfe_delay.fill(0.0)
         self._advance_state(status, seq)
         state = self._state
         self._maybe_clear_lfe_ring(status)
@@ -444,7 +434,9 @@ class JocRenderer:
         # 说明：这是为兼容性做的取舍，不代表规范解释一定如此——"无元数据"也可以
         #   被论证为就是 passthrough 的情形；若要回到参考行为，恢复这里的无条件
         #   passthrough 分支即可。
-        if status == STATUS_NO_METADATA and state == 0:
+        if layout_changed:
+            mode = "hard_cut"
+        elif status == STATUS_NO_METADATA and state == 0:
             mode = "passthrough"
         elif state == 4:
             mode = "hard_cut"
@@ -469,7 +461,7 @@ class JocRenderer:
                           and out.get("n_channels") is not None)
         if mode in ("normal", "hard_cut") and valid_metadata:
             clipgain = float(out["clipgain"])
-            phase_new = 0.0625 * clipgain
+            phase_new = clipgain
         else:
             clipgain = self.held_clipgain()
             phase_new = self.held_analysis_scalar()
@@ -507,12 +499,14 @@ class JocRenderer:
             z_all = self._zero_objects()
             self.dll_synth_objects(z_all)
             self.decode_lfe(lfe, clipgain)
-            pcm16[:CORE_OUT_CHANNELS] = self._delayed_core(self._core_hist, core8)
+            delayed_core = self._delayed_core(self._core_hist, core8)
+            pcm16[0] = delayed_core[LFE_SLOT]
+            pcm16[1:4] = delayed_core[0:3]
+            pcm16[4:CORE_OUT_CHANNELS] = delayed_core[4:CORE_OUT_CHANNELS]
 
         self._core_hist[:] = core8
         self._n_channels_prev = n_channels
-        pcm16_f32 = np.asarray(pcm16, dtype=np.float32)
-        return np.multiply(pcm16_f32, self.output_scale, dtype=np.float32), z_all
+        return np.asarray(pcm16 * float(self.output_scale), dtype=np.float32), z_all
 
     def render_missing_frame(self, bed_pcm, lfe_pcm=None, config_idx=3):
         """没有 JOC 元数据的音频帧：8 路核心 PCM identity 直通（每路延迟 1217 采样）。"""

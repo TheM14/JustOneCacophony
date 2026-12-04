@@ -10,7 +10,10 @@ import numpy as np
 N = 64
 _TABLES = np.load(Path(__file__).resolve().parent.parent / "data" / "tables.npz")
 ANALYSIS_WINDOW = np.asarray(_TABLES["analysis_window"], dtype=np.float64)
-QMF5_WINDOW = np.asarray(_TABLES["qmf5_window"], dtype=np.float64)
+QMF5_WINDOW = ANALYSIS_WINDOW.ravel()[::-1].copy()
+_ROT_THETA = np.pi * np.arange(N, dtype=np.float64) / 128.0
+ROTATION_SIN = np.sin(_ROT_THETA)
+ROTATION_COS = np.cos(_ROT_THETA)
 
 
 # 子带到参数带的映射表。
@@ -101,23 +104,15 @@ def qmf_analysis_frame(fifo, rings):
     t = ANALYSIS_WINDOW
     v36 = np.sum(history[:, :, 0::2, :] * t[[8, 6, 4, 2, 0]][None, None], axis=2)
     v40 = np.sum(history[:, :, 1::2, :] * t[[7, 5, 3, 1]][None, None], axis=2) + r * t[9]
-    pairs = np.stack((v40, v36), axis=-1)
-    kernel = pairs.reshape(len(f), slots, 16, 4, 2)[:, :, ::-1, ::-1, :].reshape(len(f), slots, 128)
-
-    k = np.arange(64, dtype=np.float64)
-    a = 0.5 * np.sin(np.pi * k / 128.0)
-    b = 0.5 * np.cos(np.pi * k / 128.0)
-    re, im = kernel[:, :, 0::2], kernel[:, :, 1::2]
-    freq = np.fft.fft((im * a - re * b) + 1j * (im * b + re * a), axis=2) / 64.0
-    src = np.empty((len(f), slots, 128), dtype=np.float64)
-    src[:, :, 0::2], src[:, :, 1::2] = freq.real, freq.imag
-    out = np.empty_like(src).reshape(len(f), slots, 32, 4)
-    out[:, :, :, 0] = src[:, :, 0:64:2]
-    out[:, :, :, 1] = -src[:, :, 1:64:2]
-    out[:, :, :, 2] = src[:, :, 126:62:-2]
-    out[:, :, :, 3] = src[:, :, 127:63:-2]
-    flat = out.reshape(len(f), slots, 128)
-    complex_qmf = (flat[:, :, 0::2] + 1j * flat[:, :, 1::2]).transpose(0, 2, 1)
+    re = v40[:, :, ::-1]
+    im = v36[:, :, ::-1]
+    freq = np.fft.fft(
+        (im * ROTATION_SIN - re * ROTATION_COS) + 1j * (im * ROTATION_COS + re * ROTATION_SIN),
+        axis=2,
+    ) / 128.0
+    complex_qmf = np.empty((len(f), N, slots), dtype=np.complex128)
+    complex_qmf[:, 0::2, :] = np.conj(freq[:, :, :32]).transpose(0, 2, 1)
+    complex_qmf[:, 1::2, :] = freq[:, :, 63:31:-1].transpose(0, 2, 1)
     combined = np.concatenate((f[:, ::-1, :], r), axis=1)
     new_fifo = combined[:, -9:, :][:, ::-1, :].copy()
     return complex_qmf, new_fifo
